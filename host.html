@@ -165,6 +165,16 @@
     box-shadow: 0 -4px 0 #3a4682, 0 4px 0 #1d2450, -4px 0 0 #2a3264, 4px 0 0 #2a3264, 0 -8px 0 var(--o), 0 8px 0 var(--o), -8px 0 0 var(--o), 8px 0 0 var(--o), -4px -4px 0 var(--o), 4px -4px 0 var(--o), -4px 4px 0 var(--o), 4px 4px 0 var(--o); }
   .pxui .timer.hot { background: #2a0610; color: #ff6a78; text-shadow: 0 0 12px rgba(255,79,94,.8), 3px 3px 0 #3a0810; }
 </style>
+<style>
+  .kick-sheet { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(5,6,15,.82); }
+  .kick-sheet.on { display: grid; }
+  .kick-box { width: min(680px, 92vw); max-height: 86vh; overflow: auto; padding: 18px 20px; }
+  .krow { display: flex; align-items: center; gap: 12px; margin: 8px 0; padding: 8px 12px; background: rgba(26,33,80,.9); box-shadow: 0 0 0 3px #05060f; }
+  .krow .nm { flex: 1; display: flex; flex-direction: column; font: 600 1.05rem/1.25 var(--display); }
+  .krow .nm .idle { color: #ff8f99; font-size: .85rem; } .krow .nm .ok { color: #7ff5c2; font-size: .85rem; }
+  .krow .dd { font-family: var(--pixel); display: inline-flex; align-items: center; gap: 4px; }
+  #l-chips .chip { cursor: pointer; } #l-chips .chip:hover { filter: brightness(1.25); }
+</style>
 </head>
 <body class="pxui">
 <canvas id="confetti"></canvas>
@@ -216,6 +226,7 @@
         <div class="row"><div><div class="label">แก๊งโจรที่เข้ามาแล้ว</div><div class="big-count"><span id="l-count">0</span> คน</div></div><span class="grow"></span><button class="btn btn-gold btn-lg" id="btn-start">เริ่มปฏิบัติการ ▶</button></div>
         <p class="muted" style="margin:8px 0 0">นักเรียนเลือกอาชีพโจรในมือถือได้ระหว่างรอ ใครยังไม่เลือกจะได้อาชีพแบบสุ่ม</p>
         <div class="chips" id="l-chips"></div>
+        <p class="muted" style="margin:10px 0 0;font-size:.9rem">กดที่ชื่อเพื่อนำคนที่ไม่เล่นออกจากห้อง</p>
       </div>
     </div>
   </div>
@@ -229,7 +240,7 @@
     <span class="grow"></span>
     <div class="timer" id="hud-timer">0:00</div>
     <span class="grow"></span>
-    <button class="btn btn-sm" id="btn-mute3" data-spr="speaker" data-px="22"></button><button class="btn btn-sm" id="btn-fs" data-spr="expand" data-px="20"></button><button class="btn btn-sm btn-ghost" id="btn-endnow">จบเกม</button>
+    <button class="btn btn-sm" id="btn-mute3" data-spr="speaker" data-px="22"></button><button class="btn btn-sm" id="btn-fs" data-spr="expand" data-px="20"></button><button class="btn btn-sm" id="btn-people">ผู้เล่น</button><button class="btn btn-sm btn-ghost" id="btn-endnow">จบเกม</button>
   </div>
   <div class="play">
     <div class="news">
@@ -258,6 +269,12 @@
   </div>
 </section>
 
+<div class="kick-sheet" id="kick"><div class="kick-box pp pp-gold">
+  <div class="pp-head gold">ผู้เล่นในห้อง <span id="kick-n"></span><span class="en">PLAYERS</span></div>
+  <p class="muted" style="margin:10px 2px">คนที่ไม่ได้ตอบนานจะอยู่บนสุด กด "นำออก" เพื่อเอาชื่อออกจากอันดับ ถ้าเด็กกลับมาก็เข้าห้องใหม่ได้</p>
+  <div id="kick-list"></div>
+  <div style="text-align:right;margin-top:12px"><button class="btn" id="kick-close">ปิด</button></div>
+</div></div>
 <div class="overlay" id="countdown"><div class="num" id="cd-num">3</div></div>
 <div class="overlay" id="final10"><div class="num" id="f10"></div></div>
 
