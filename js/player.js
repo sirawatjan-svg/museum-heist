@@ -69,7 +69,7 @@ const Player = (() => {
   // ---------------- เลือกอาชีพ ----------------
   function renderClasses() {
     const mine = players[pid] && players[pid].cls;
-    $('cls-grid').innerHTML = Rules.CLASSES.map(c => `<button class="cls ${mine === c.id ? 'on' : ''}" data-c="${c.id}" style="--cc:${c.color}"><div class="e">${Spr.anim(c.id, 'idle', 48)}</div><b>${c.name}</b><small>${c.power}</small><small style="color:var(--gold-ink)">${c.skillEmoji} ${c.skill}</small></button>`).join('');
+    $('cls-grid').innerHTML = Rules.CLASSES.map(c => `<button class="cls ${mine === c.id ? 'on' : ''}" data-c="${c.id}" style="--cc:${c.color}"><div class="e">${Spr.anim(c.id, 'idle', 48)}</div><b>${c.name}</b><small>${c.power}</small><small style="color:var(--gold-ink)">${Spr.img(Spr.SKILL[c.id], 16)} สกิล ${c.skill}: ${c.skillDesc}</small></button>`).join('');
     $('cls-grid').querySelectorAll('.cls').forEach(b => b.onclick = () => { if (phase !== 'lobby') return; Net.update(R + '/players/' + pid, { cls: b.dataset.c }); SFX.play('pop'); vib(30); });
     const c = mine ? Rules.cls(mine) : null;
     $('lb-pick').innerHTML = c ? `${Spr.anim(c.id, 'cheer', 40)} คุณคือ <b>${c.name}</b><br><span class="muted" style="font-size:.92rem">${c.power}</span><br><span style="font-size:.92rem;color:var(--gold-ink)">${Spr.img(Spr.SKILL[c.id], 20)} สกิล ${c.skill}: ${c.skillDesc}</span>` : 'ยังไม่ได้เลือก (ถ้าไม่เลือกจะได้แบบสุ่ม)';
@@ -200,7 +200,7 @@ const Player = (() => {
     const P = myB(); if (!P || inHeist || pending <= 0) return;
     inHeist = true; stopQ(); clearTimeout(nextT); SFX.play('whoosh'); vib([60, 40, 60]);
     $('heist').classList.add('on'); $('h-pick').style.display = ''; $('h-crack').style.display = 'none'; $('h-result').style.display = 'none';
-    $('h-hint').textContent = P.gk > 0 ? 'คุณมีกุญแจผี เลือกตู้ไหนก็เปิดได้แน่นอน ได้ 35%' : 'ตู้ที่มีเพชรเยอะ ขโมยได้เยอะ · ถ้าไม่เลือก ระบบจะสุ่มให้';
+    $('h-hint').textContent = P.gk > 0 ? 'คุณมีกุญแจผี เลือกตู้ไหนก็เปิดได้เลย ไม่ต้องงัด' : 'ตู้ที่มีเพชรเยอะ ขโมยได้เยอะ · ถ้าไม่เลือก ระบบจะสุ่มให้';
     candidates = null; renderTargets();
     clearInterval(pickT); pickEnd = performance.now() + TU.pickMs;
     const tickPick = () => {
@@ -378,7 +378,7 @@ const Player = (() => {
       if (handled.has(key)) continue; handled.add(key);
       Net.remove(R + '/msg/' + pid + '/' + key);
       const m = v[key];
-      if (m.k === 'stole') { showResult('💎', `ได้มา ${m.amt} เม็ด!`, m.ghost ? `กุญแจผีเปิดตู้ของ ${m.vn}` : m.hits >= TU.pins ? `งัดตู้ของ ${m.vn} ครบทุกสลัก` : m.hits ? `งัดตู้ของ ${m.vn} ได้ ${m.hits}/${TU.pins} สลัก` : `แผนสำรองของจอมวางแผน (ตู้ของ ${m.vn})`); SFX.play('win'); vib([60, 40, 160]); }
+      if (m.k === 'stole') { showResult('💎', `ได้มา ${m.amt} เม็ด!`, m.ghost ? `กุญแจผีเปิดตู้ของ ${m.vn}` : m.hits >= TU.pins ? `งัดตู้ของ ${m.vn} ครบทุกสลัก` : m.hits ? `งัดตู้ของ ${m.vn} ได้ ${m.hits}/${TU.pins} สลัก` : `งัดพลาด แต่จอมวางแผนก็ยังได้เพชรติดมือ (ตู้ของ ${m.vn})`); SFX.play('win'); vib([60, 40, 160]); }
       else if (m.k === 'fail') { showResult('🚨', 'สัญญาณกันขโมยดัง!', 'งัดไม่ได้สักสลัก รอบหน้าเอาใหม่'); SFX.play('buzz'); vib([200]); }
       else if (m.k === 'vaulted') { showResult('🏦', 'เจอตู้นิรภัย!', `${m.vn} เปิดตู้นิรภัยอยู่ คุณโดนปรับ ${m.amt} เม็ด`); SFX.play('shield'); vib([200]); }
       else if (m.k === 'empty') { showResult('🕸️', 'ตู้ว่างเปล่า', `${m.vn} ยังไม่มีเพชรเลย`); SFX.play('wrong'); }
