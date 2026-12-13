@@ -81,6 +81,7 @@ const Host = (() => {
     $('btn-start').onclick = startGame;
     $('btn-close1').onclick = $('btn-close2').onclick = closeRoom;
     $('btn-endnow').onclick = () => { if (confirm('จบเกมตอนนี้?')) endGame(); };
+    $('btn-people').onclick = openKick; $('kick-close').onclick = closeKick; $('kick').onclick = (e) => { if (e.target.id === 'kick') closeKick(); };
     $('btn-fs').onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else document.documentElement.requestFullscreen(); };
     $('btn-rematch').onclick = rematch;
     $('btn-next').onclick = nextReveal;
@@ -93,15 +94,48 @@ const Host = (() => {
     const list = Object.entries(players);
     $('l-count').textContent = list.length;
     $('hud-players').textContent = list.length + ' คน';
-    $('l-chips').innerHTML = list.map(([pid, p]) => { const c = p.cls ? Rules.cls(p.cls) : null; return `<div class="chip ${seen.has(pid) ? '' : 'pop'}"><span class="e">${Spr.img('hd:' + (c ? c.id : 'none'), 32)}</span>${esc(p.name)}</div>`; }).join('');
+    $('l-chips').innerHTML = list.map(([pid, p]) => { const c = p.cls ? Rules.cls(p.cls) : null; return `<div class="chip ${seen.has(pid) ? '' : 'pop'}" data-id="${pid}" title="กดเพื่อนำออกจากห้อง"><span class="e">${Spr.img('hd:' + (c ? c.id : 'none'), 32)}</span>${esc(p.name)}</div>`; }).join('');
+    $('l-chips').querySelectorAll('.chip').forEach(el => el.onclick = () => kick(el.dataset.id));
+    if ($('kick').classList.contains('on')) renderKick();
     for (const [pid] of list) if (!seen.has(pid)) { seen.add(pid); if ($('v-lobby').classList.contains('on')) SFX.play('pop'); }
     // คนเข้าช้าระหว่างเล่น → สร้างตู้ให้ทันที
     if (started && !ending) for (const [pid, p] of list) if (!B[pid]) { B[pid] = blank(p); dirty = true; }
   }
+  // ---------------- นำผู้เล่นออก ----------------
+  async function kick(id) {
+    const nm = (B[id] && B[id].n) || (players[id] && players[id].name) || 'ผู้เล่นคนนี้';
+    if (!confirm('นำ ' + nm + ' ออกจากห้อง?\nชื่อจะหายจากอันดับ ถ้าเด็กกลับมาเข้าใหม่จะเริ่มจาก 0 เพชร')) return;
+    if (B[id]) { delete B[id]; dirty = true; }
+    seen.delete(id);
+    await Net.remove(R + '/players/' + id);
+    news({ e: 'hand', big: false, h: '<b>' + esc(nm) + '</b> ออกจากห้องแล้ว' });
+    renderKick();
+  }
+  let kickT = null;
+  function openKick() { $('kick').classList.add('on'); renderKick(); clearInterval(kickT); kickT = setInterval(renderKick, 1000); }
+  function closeKick() { $('kick').classList.remove('on'); clearInterval(kickT); kickT = null; }
+  function renderKick() {
+    if (!$('kick').classList.contains('on')) return;
+    const now = Net.now(), t0 = (meta && meta.startAt) || now;
+    const ids = Object.keys(Object.assign({}, players, started ? B : {}));
+    const rows = ids.map(id => {
+      const b = B[id], nm = (b && b.n) || (players[id] && players[id].name) || '?';
+      const idle = started && now > t0 ? Math.max(0, now - Math.max(t0, (b && b.la) || 0)) : 0;
+      return { id, nm, c: (b && b.c) || (players[id] && players[id].cls) || 'none', d: b ? b.d : 0, idle };
+    }).sort((a, b) => b.idle - a.idle || a.nm.localeCompare(b.nm));
+    $('kick-n').textContent = rows.length + ' คน';
+    $('kick-list').innerHTML = rows.length ? rows.map(r => {
+      const m = Math.floor(r.idle / 60000);
+      const st = !started ? '' : r.idle >= 60000 ? '<span class="idle">ไม่ได้ตอบมา ' + m + ' นาที</span>' : '<span class="ok">กำลังเล่น</span>';
+      return '<div class="krow"><span class="e">' + Spr.img('hd:' + r.c, 30) + '</span><span class="nm"><b>' + esc(r.nm) + '</b>' + st + '</span><span class="dd">' + r.d + ' ' + Spr.img('gem', 16) + '</span><button class="btn btn-sm btn-alarm" data-id="' + r.id + '">นำออก</button></div>';
+    }).join('') : '<p class="muted">ยังไม่มีผู้เล่น</p>';
+    $('kick-list').querySelectorAll('button').forEach(b => b.onclick = () => kick(b.dataset.id));
+  }
+
   function blank(p) {
     const c = p.cls || pick(Rules.CLASSES).id;
     // hq = รอบปล้นที่ค้างอยู่ · gk = กุญแจผี · dbl = ข้อที่ยังได้เพชร 2 เท่า · vault = ตู้นิรภัยถึงเวลานี้ · sk = ใช้สกิลกี่ครั้ง
-    return { n: p.name, c, d: 0, sh: 0, hq: 0, gk: 0, dbl: 0, vault: 0, cor: 0, ans: 0, stl: 0, hz: 0, ht: 0, lost: 0, rob: 0, blk: 0, bs: 0, sk: 0 };
+    return { n: p.name, c, la: 0, d: 0, sh: 0, hq: 0, gk: 0, dbl: 0, vault: 0, cor: 0, ans: 0, stl: 0, hz: 0, ht: 0, lost: 0, rob: 0, blk: 0, bs: 0, sk: 0 };
   }
 
   // ---------------- เริ่มเกม ----------------
@@ -183,7 +217,7 @@ const Host = (() => {
 
   function doAnswer(a) {
     const P = B[a.pid];
-    P.ans++;
+    P.ans++; P.la = Net.now();
     if (!a.ok) return;
     P.cor++;
     const streak = Math.max(0, a.streak | 0);
@@ -219,7 +253,7 @@ const Host = (() => {
     } else if (P.c === 'plan') {
       P.dbl = TU.intelCount; sub = `ตอบถูก ${TU.intelCount} ข้อถัดไปได้เพชร 2 เท่า`; msg(pid, { k: 'skill', s: 'plan' });
     } else {
-      P.vault = now + TU.vaultMs; sub = `${TU.vaultMs / 1000} วินาทีนี้ ใครมาปล้นจะเสียเพชรให้แทน`; msg(pid, { k: 'skill', s: 'guard' });
+      P.vault = now + TU.vaultMs; sub = `${TU.vaultMs / 1000} วินาทีนี้ ไม่มีใครปล้นได้`; msg(pid, { k: 'skill', s: 'guard' });
     }
     news({ e: Spr.SKILL[c.id], big: true, h: `<b>${esc(P.n)}</b> ใช้สกิล <b>${esc(c.skill)}</b>!`, sub });
     cutin(P, c, sub);
@@ -248,11 +282,10 @@ const Host = (() => {
     if (now < V.sh) { msg(a.pid, { k: 'shielded', vn: V.n }); return; } // รอบปล้นไม่เสีย มือถือเลือกใหม่
     T.hq--; T.ht++;
     if (now < V.vault) {                                   // เจอตู้นิรภัยของผู้พิทักษ์
-      const fine = Rules.cut(T.d, TU.vaultFine);
-      T.d -= fine; V.d += fine; V.blk++; totals.blocks++;
-      msg(a.pid, { k: 'vaulted', vn: V.n, amt: fine });
-      msg(a.target, { k: 'vaultwin', tn: T.n, amt: fine });
-      news({ e: 'vault', big: true, h: `<b>${esc(T.n)}</b> งัดตู้นิรภัยของ <b>${esc(V.n)}</b> ไม่เข้า!`, sub: fine ? `โดนปรับ เสียเพชรให้ ${fine} เม็ด` : 'กลับมือเปล่า' });
+      V.blk++; totals.blocks++;
+      msg(a.pid, { k: 'vaulted', vn: V.n, amt: 0 });
+      msg(a.target, { k: 'vaultwin', tn: T.n, amt: 0 });
+      news({ e: 'vault', big: true, h: `<b>${esc(T.n)}</b> งัดตู้นิรภัยของ <b>${esc(V.n)}</b> ไม่เข้า!`, sub: 'กลับมือเปล่า' });
       SFX.play('shield');
       return;
     }
