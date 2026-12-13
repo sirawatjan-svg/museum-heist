@@ -23,6 +23,7 @@ const Player = (() => {
   function initJoin() {
     const rc = new URL(location.href).searchParams.get('room');
     if (rc) $('j-code').value = rc;
+    if (new URL(location.href).searchParams.get('kicked')) $('j-msg').textContent = 'ครูนำคุณออกจากห้องแล้ว ถ้าจะเล่นต่อ กดเข้าห้องอีกครั้งได้เลย';
     $('j-name').value = localStorage.getItem('mh-name') || '';
     $('btn-join').onclick = join;
     $('j-name').onkeydown = (e) => { if (e.key === 'Enter') join(); };
@@ -50,10 +51,18 @@ const Player = (() => {
     unsubs.forEach(u => u()); unsubs = [];
     $('lb-code').textContent = code; $('lb-name').textContent = name;
     unsubs.push(Net.on(R + '/meta', v => { if (!v) { alert('ครูปิดห้องแล้ว'); location.href = location.pathname + location.search.replace(/[?&]room=\d+/, ''); return; } meta = v; onMeta(); }));
-    unsubs.push(Net.on(R + '/players', v => { players = v || {}; $('lb-count').textContent = Object.keys(players).length + ' คน'; renderClasses(); }));
+    let wasIn = false;
+    unsubs.push(Net.on(R + '/players', v => { players = v || {}; if (players[pid]) wasIn = true; else if (wasIn) return kicked(); $('lb-count').textContent = Object.keys(players).length + ' คน'; renderClasses(); }));
     unsubs.push(Net.on(R + '/board', v => { board = v || {}; renderHud(); if (inHeist && $('h-pick').style.display !== 'none') renderTargets(); }));
     unsubs.push(Net.on(R + '/msg/' + pid, onMsg));
     Net.once(R + '/questions').then(q => { questions = q || []; });
+  }
+
+  // ครูนำออกจากห้อง → กลับหน้าเข้าห้อง เข้าใหม่ได้ถ้าจะเล่นต่อ
+  function kicked() {
+    unsubs.forEach(u => u()); unsubs = []; store.removeItem(KEY());
+    const q = new URLSearchParams(location.search); q.set('room', code); q.set('kicked', '1');
+    location.replace(location.pathname + '?' + q.toString());
   }
 
   // ---------------- เฟส ----------------
@@ -221,10 +230,10 @@ const Player = (() => {
     chooseTarget(pool[Math.floor(Math.random() * pool.length)].dataset.id);
   }
   // เป้าที่ปล้นได้ตอนนี้ (ไม่นับคนที่มีโล่)
-  function eligible() { const now = Net.now(); return Object.entries(board).filter(([id, x]) => id !== pid && now >= (x.sh || 0)).length; }
+  function eligible() { const now = Net.now(); return Object.entries(board).filter(([id, x]) => id !== pid && now >= (x.sh || 0) && (x.d || 0) > 0).length; }
   function noTarget() {
     clearInterval(pickT); pickT = null;   // รอบปล้นยังอยู่ ได้ปล้นข้อต่อไปเมื่อมีเป้าว่าง
-    closeHeist(); toast('ทุกคนมีโล่อยู่ เก็บรอบปล้นไว้ก่อน', 1600); nextQuestion();
+    closeHeist(); toast('ตอนนี้ไม่มีตู้ให้ปล้น เก็บรอบปล้นไว้ก่อน', 1600); nextQuestion();
   }
   function chooseTarget(id) {
     if (target) return;
@@ -247,7 +256,7 @@ const Player = (() => {
   let candidates = null;
   function renderTargets() {
     const P = myB(); if (!P) return;
-    const others = Object.entries(board).filter(([id]) => id !== pid).sort((a, b) => b[1].d - a[1].d);
+    const others = Object.entries(board).filter(([id, x]) => id !== pid && (x.d || 0) > 0).sort((a, b) => b[1].d - a[1].d); // ตู้ว่างไม่ขึ้นเป็นเป้า
     if (!candidates) {
       // ผู้นำ 3 คนแรก + สุ่มอีกไม่เกิน 5 คน เพื่อไม่ให้รายชื่อยาวเกินจอ
       const top = others.slice(0, 3).map(x => x[0]);
@@ -255,14 +264,14 @@ const Player = (() => {
       candidates = top.concat(rest.slice(0, 5));
     }
     const now = Net.now();
-    const rows = candidates.map(id => [id, board[id]]).filter(x => x[1]).sort((a, b) => b[1].d - a[1].d);
-    if (!rows.length) { $('h-list').innerHTML = '<p class="muted">ยังไม่มีเป้าหมายในห้อง</p>'; return; }
+    const rows = candidates.map(id => [id, board[id]]).filter(x => x[1] && (x[1].d || 0) > 0).sort((a, b) => b[1].d - a[1].d);
+    if (!rows.length) { $('h-list').innerHTML = '<p class="muted">ยังไม่มีตู้ที่มีเพชรให้ปล้น</p>'; return; }
     $('h-list').innerHTML = rows.map(([id, x]) => {
       const sh = now < x.sh, vt = now < x.vault, c = Rules.cls(x.c);
       const tags = [];
       if (sh) tags.push(Spr.img('shield', 14) + ` เพิ่งโดนปล้น รออีก ${Math.ceil((x.sh - now) / 1000)} วิ`);
-      if (vt) tags.push(Spr.img('vault', 14) + ' เปิดตู้นิรภัยอยู่ ปล้นแล้วเสียเพชร!');
-      if (x.c === 'guard') tags.push(Spr.img('shield', 14) + ' โดนขโมยครึ่งเดียว');
+      if (vt) tags.push(Spr.img('vault', 14) + ' ล็อกตู้นิรภัยอยู่ ปล้นไม่ได้');
+      if (x.c === 'guard') tags.push(Spr.img('shield', 14) + ' โดนขโมยน้อยกว่าคนอื่น');
       return `<button class="tgt" data-id="${id}" ${vt ? 'data-vault="1"' : ''} ${sh ? 'disabled' : ''}><span class="e">${Spr.img('hd:' + x.c, 44)}</span><span><b>${esc(x.n)}</b><small>${tags.join(' · ') || c.name}</small></span><span class="d">${x.d}${gem}</span></button>`;
     }).join('');
     $('h-list').querySelectorAll('.tgt').forEach(b => b.onclick = () => chooseTarget(b.dataset.id));
@@ -380,7 +389,7 @@ const Player = (() => {
       const m = v[key];
       if (m.k === 'stole') { showResult('💎', `ได้มา ${m.amt} เม็ด!`, m.ghost ? `กุญแจผีเปิดตู้ของ ${m.vn}` : m.hits >= TU.pins ? `งัดตู้ของ ${m.vn} ครบทุกสลัก` : m.hits ? `งัดตู้ของ ${m.vn} ได้ ${m.hits}/${TU.pins} สลัก` : `งัดพลาด แต่จอมวางแผนก็ยังได้เพชรติดมือ (ตู้ของ ${m.vn})`); SFX.play('win'); vib([60, 40, 160]); }
       else if (m.k === 'fail') { showResult('🚨', 'สัญญาณกันขโมยดัง!', 'งัดไม่ได้สักสลัก รอบหน้าเอาใหม่'); SFX.play('buzz'); vib([200]); }
-      else if (m.k === 'vaulted') { showResult('🏦', 'เจอตู้นิรภัย!', `${m.vn} เปิดตู้นิรภัยอยู่ คุณโดนปรับ ${m.amt} เม็ด`); SFX.play('shield'); vib([200]); }
+      else if (m.k === 'vaulted') { showResult('🏦', 'เจอตู้นิรภัย!', `${m.vn} ล็อกตู้นิรภัยอยู่ รอบนี้กลับมือเปล่า`); SFX.play('shield'); vib([200]); }
       else if (m.k === 'empty') { showResult('🕸️', 'ตู้ว่างเปล่า', `${m.vn} ยังไม่มีเพชรเลย`); SFX.play('wrong'); }
       else if (m.k === 'shielded') { pending++; showResult('🛡️', 'เป้าหมายมีโล่คุ้มกัน', `${m.vn} เพิ่งโดนปล้น เดี๋ยวได้เลือกใหม่`); }
       else if (m.k === 'notarget') { /* แจ้งไปแล้วในเครื่อง */ }
