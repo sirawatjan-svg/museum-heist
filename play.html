@@ -106,6 +106,7 @@
   .aw { display: grid; grid-template-columns: 56px 1fr; gap: 12px; align-items: center; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-top: 10px; text-align: left; }
   .aw.gold { background: var(--gold-soft); border-color: var(--gold-line); }
   .aw .em { font-size: 2.4rem; text-align: center; }
+  .cls:disabled { opacity: .45; filter: grayscale(.8); } .cls small.full { color: #ff8f99; font-weight: 800; }
 </style>
 </head>
 <body class="pxui">
@@ -125,7 +126,7 @@
 <section class="view" id="v-lobby"><div class="m">
   <div class="row" style="margin:6px 0 14px"><span class="tag">ห้อง <b id="lb-code"></b></span><span class="grow"></span><span class="tag tag-gem" id="lb-count">0 คน</span></div>
   <h2 style="font-size:1.6rem">สวัสดี <span id="lb-name"></span></h2>
-  <p class="muted" style="margin:6px 0 14px">เลือกอาชีพโจร แต่ละอาชีพเก่งคนละเรื่อง ตอบถูกครบ 9 ข้อ สกิลจะทำงานเอง</p>
+  <p class="muted" style="margin:6px 0 14px">เลือกอาชีพโจร แต่ละอาชีพเก่งคนละเรื่อง ตอบถูกครบ 9 ข้อ สกิลจะทำงานเอง ผู้พิทักษ์รับได้จำกัด</p>
   <div class="cls-grid" id="cls-grid"></div>
   <div class="card" style="margin-top:14px;text-align:center"><div id="lb-pick" style="font:600 1.05rem/1.4 var(--display)">ยังไม่ได้เลือก</div><div class="muted" style="margin-top:6px">รอครูเริ่มปฏิบัติการ…</div></div>
 </div></section>
