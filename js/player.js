@@ -78,7 +78,10 @@ const Player = (() => {
   // ---------------- เลือกอาชีพ ----------------
   function renderClasses() {
     const mine = players[pid] && players[pid].cls;
-    $('cls-grid').innerHTML = Rules.CLASSES.map(c => `<button class="cls ${mine === c.id ? 'on' : ''}" data-c="${c.id}" style="--cc:${c.color}"><div class="e">${Spr.anim(c.id, 'idle', 48)}</div><b>${c.name}</b><small>${c.power}</small><small style="color:var(--gold-ink)">${Spr.img(Spr.SKILL[c.id], 16)} สกิล ${c.skill}: ${c.skillDesc}</small></button>`).join('');
+    const total = Object.keys(players).length, used = {};
+    for (const [id, p] of Object.entries(players)) if (id !== pid && p.cls) used[p.cls] = (used[p.cls] || 0) + 1;
+    const isFull = (id) => id !== mine && (used[id] || 0) >= Rules.classCap(id, total);
+    $('cls-grid').innerHTML = Rules.CLASSES.map(c => `<button class="cls ${mine === c.id ? 'on' : ''}" ${isFull(c.id) ? 'disabled' : ''} data-c="${c.id}" style="--cc:${c.color}"><div class="e">${Spr.anim(c.id, 'idle', 48)}</div><b>${c.name}</b>${isFull(c.id) ? '<small class="full">เต็มแล้ว เลือกอาชีพอื่น</small>' : ''}<small>${c.power}</small><small style="color:var(--gold-ink)">${Spr.img(Spr.SKILL[c.id], 16)} สกิล ${c.skill}: ${c.skillDesc}</small></button>`).join('');
     $('cls-grid').querySelectorAll('.cls').forEach(b => b.onclick = () => { if (phase !== 'lobby') return; Net.update(R + '/players/' + pid, { cls: b.dataset.c }); SFX.play('pop'); vib(30); });
     const c = mine ? Rules.cls(mine) : null;
     $('lb-pick').innerHTML = c ? `${Spr.anim(c.id, 'cheer', 40)} คุณคือ <b>${c.name}</b><br><span class="muted" style="font-size:.92rem">${c.power}</span><br><span style="font-size:.92rem;color:var(--gold-ink)">${Spr.img(Spr.SKILL[c.id], 20)} สกิล ${c.skill}: ${c.skillDesc}</span>` : 'ยังไม่ได้เลือก (ถ้าไม่เลือกจะได้แบบสุ่ม)';
@@ -140,7 +143,7 @@ const Player = (() => {
     const c = Rules.cls(P.c);
     const h = myCor % TU.perHeist, s = myCor % TU.perSkill;
     $('hz-dots').innerHTML = Array.from({ length: TU.perHeist }, (_, i) => `<i class="${i < h ? 'on' : ''}"></i>`).join('');
-    $('hz-text').textContent = pending > 0 ? `รอปล้น ${pending} รอบ (รอเป้าหมดโล่)` : h === TU.perHeist - 1 ? 'อีก 1 ข้อ ได้ปล้น!' : `ตอบถูกอีก ${TU.perHeist - h} ข้อ`;
+    $('hz-text').textContent = pending > 0 ? `รอปล้น ${pending} รอบ (รอเป้าว่าง)` : h === TU.perHeist - 1 ? 'อีก 1 ข้อ ได้ปล้น!' : `ตอบถูกอีก ${TU.perHeist - h} ข้อ`;
     $('pg-heist').classList.toggle('full', pending > 0 || h === TU.perHeist - 1);
     $('sk-name').innerHTML = `${Spr.img(Spr.SKILL[c.id], 20)} ${c.skill}`;
     $('sk-bar').style.width = (s / TU.perSkill * 100) + '%';
@@ -150,14 +153,14 @@ const Player = (() => {
     if (P.gk > 0) fx.push(Spr.img('key', 18) + ' กุญแจผีพร้อม: ปล้นครั้งหน้าสำเร็จแน่');
     if (P.dbl > 0) fx.push(Spr.img('folder', 18) + ` เพชร ×2 อีก ${P.dbl} ข้อ`);
     if (now < P.vault) fx.push(Spr.img('vault', 18) + ` ตู้นิรภัย ${Math.ceil((P.vault - now) / 1000)} วิ`);
-    if (now < P.sh) fx.push(Spr.img('shield', 18) + ` โล่คุ้มกัน ${Math.ceil((P.sh - now) / 1000)} วิ`);
+    if (now < P.sh) fx.push(Spr.img('shield', 18) + ` พักหายใจ ${Math.ceil((P.sh - now) / 1000)} วิ`);
     $('p-fx').innerHTML = fx.map(t => `<span>${t}</span>`).join('');
   }
 
   let curQ = null;
   function nextQuestion() {
     if (phase !== 'play' || gameLeft() <= 0 || inHeist) return;
-    if (pending > 0 && eligible() > 0) { openHeist(); return; }   // ครบ 3 ข้อ → เด้งหน้าปล้นเอง (ถ้าทุกคนมีโล่ เก็บรอบปล้นไว้ก่อน)
+    if (pending > 0 && eligible() > 0) { openHeist(); return; }   // ครบ 3 ข้อ → เด้งหน้าปล้นเอง (ถ้าทุกคนกำลังพักหายใจ เก็บรอบปล้นไว้ก่อน)
     if (!order.length) return;
     const q = questions[order[qi % order.length]]; qi++; curQ = q;
     locked = false; qStart = Date.now();
@@ -229,7 +232,7 @@ const Player = (() => {
     toast('หมดเวลาเลือก ระบบสุ่มเป้าให้', 1500);
     chooseTarget(pool[Math.floor(Math.random() * pool.length)].dataset.id);
   }
-  // เป้าที่ปล้นได้ตอนนี้ (ไม่นับคนที่มีโล่)
+  // เป้าที่ปล้นได้ตอนนี้ (ไม่นับคนที่กำลังพักหายใจ)
   function eligible() { const now = Net.now(); return Object.entries(board).filter(([id, x]) => id !== pid && now >= (x.sh || 0) && (x.d || 0) > 0).length; }
   function noTarget() {
     clearInterval(pickT); pickT = null;   // รอบปล้นยังอยู่ ได้ปล้นข้อต่อไปเมื่อมีเป้าว่าง
@@ -269,7 +272,7 @@ const Player = (() => {
     $('h-list').innerHTML = rows.map(([id, x]) => {
       const sh = now < x.sh, vt = now < x.vault, c = Rules.cls(x.c);
       const tags = [];
-      if (sh) tags.push(Spr.img('shield', 14) + ` เพิ่งโดนปล้น รออีก ${Math.ceil((x.sh - now) / 1000)} วิ`);
+      if (sh) tags.push(Spr.img('shield', 14) + ` พักหายใจ รออีก ${Math.ceil((x.sh - now) / 1000)} วิ`);
       if (vt) tags.push(Spr.img('vault', 14) + ' ล็อกตู้นิรภัยอยู่ ปล้นไม่ได้');
       if (x.c === 'guard') tags.push(Spr.img('shield', 14) + ' โดนขโมยน้อยกว่าคนอื่น');
       return `<button class="tgt" data-id="${id}" ${vt ? 'data-vault="1"' : ''} ${sh ? 'disabled' : ''}><span class="e">${Spr.img('hd:' + x.c, 44)}</span><span><b>${esc(x.n)}</b><small>${tags.join(' · ') || c.name}</small></span><span class="d">${x.d}${gem}</span></button>`;
@@ -391,12 +394,12 @@ const Player = (() => {
       else if (m.k === 'fail') { showResult('🚨', 'สัญญาณกันขโมยดัง!', 'งัดไม่ได้สักสลัก รอบหน้าเอาใหม่'); SFX.play('buzz'); vib([200]); }
       else if (m.k === 'vaulted') { showResult('🏦', 'เจอตู้นิรภัย!', `${m.vn} ล็อกตู้นิรภัยอยู่ รอบนี้กลับมือเปล่า`); SFX.play('shield'); vib([200]); }
       else if (m.k === 'empty') { showResult('🕸️', 'ตู้ว่างเปล่า', `${m.vn} ยังไม่มีเพชรเลย`); SFX.play('wrong'); }
-      else if (m.k === 'shielded') { pending++; showResult('🛡️', 'เป้าหมายมีโล่คุ้มกัน', `${m.vn} เพิ่งโดนปล้น เดี๋ยวได้เลือกใหม่`); }
+      else if (m.k === 'shielded') { pending++; showResult('🛡️', 'เป้าหมายกำลังพักหายใจ', `${m.vn} เพิ่งโดนปล้น เดี๋ยวได้เลือกใหม่`); }
       else if (m.k === 'notarget') { /* แจ้งไปแล้วในเครื่อง */ }
-      else if (m.k === 'robbed') { alertBanner('red', '😱', `${esc(m.tn)} ขโมยเพชรคุณไป ${m.amt} เม็ด!`, 'คุณมีโล่คุ้มกัน 25 วินาที'); SFX.play('break'); vib([200, 80, 200]); }
+      else if (m.k === 'robbed') { alertBanner('red', '😱', `${esc(m.tn)} ขโมยเพชรคุณไป ${m.amt} เม็ด!`, 'พักหายใจ 10 วินาที ยังไม่มีใครปล้นซ้ำได้'); SFX.play('break'); vib([200, 80, 200]); }
       else if (m.k === 'grabbed') { alertBanner('red', '👐', `${esc(m.tn)} ใช้สกิลล้วงหมู่! เสียไป ${m.amt} เม็ด`, 'เพราะคุณติดอันดับผู้นำ'); SFX.play('break'); vib([120, 60, 120]); }
       else if (m.k === 'vaultwin') { alertBanner('gold', '🏦', `ตู้นิรภัยกัน ${esc(m.tn)} ไว้ได้!`, m.amt ? `ได้ค่าปรับ ${m.amt} เม็ด` : ''); SFX.play('shield'); vib(80); }
-      else if (m.k === 'skill') skillFx(m.s, m.s === 'pick' ? (m.amt ? `ล้วงจากผู้นำ ${m.n} คน ได้ ${m.amt} เม็ด!` : 'ผู้นำทุกคนมีโล่อยู่ ล้วงไม่ได้รอบนี้') : null);
+      else if (m.k === 'skill') skillFx(m.s, m.s === 'pick' ? (m.amt ? `ล้วงจากผู้นำ ${m.n} คน ได้ ${m.amt} เม็ด!` : 'ผู้นำทุกคนกำลังพักหายใจ ล้วงไม่ได้รอบนี้') : null);
     }
   }
   function alertBanner(kind, e, t, sub) {
