@@ -133,7 +133,9 @@ const Host = (() => {
   }
 
   function blank(p) {
-    const c = p.cls || pick(Rules.CLASSES).id;
+    const count = {}; for (const b of Object.values(B)) count[b.c] = (count[b.c] || 0) + 1;
+    const full = (count.guard || 0) >= Rules.classCap('guard', Object.keys(players).length);
+    const c = p.cls && !(p.cls === 'guard' && full) ? p.cls : Rules.leastFilled(count, full ? 'guard' : null);
     // hq = รอบปล้นที่ค้างอยู่ · gk = กุญแจผี · dbl = ข้อที่ยังได้เพชร 2 เท่า · vault = ตู้นิรภัยถึงเวลานี้ · sk = ใช้สกิลกี่ครั้ง
     return { n: p.name, c, la: 0, d: 0, sh: 0, hq: 0, gk: 0, dbl: 0, vault: 0, cor: 0, ans: 0, stl: 0, hz: 0, ht: 0, lost: 0, rob: 0, blk: 0, bs: 0, sk: 0 };
   }
@@ -145,7 +147,11 @@ const Host = (() => {
     SFX.ensure();
     B = {}; done.clear(); totals = { stolen: 0, heists: 0, blocks: 0 }; leader = null; lastSec = -1; ending = false;
     const clsUpd = {};
-    for (const [pid, p] of list) { B[pid] = blank(p); if (!p.cls) clsUpd[pid + '/cls'] = B[pid].c; }
+    // จำกัดเฉพาะผู้พิทักษ์ไม่เกิน 1 ใน 4: คนเข้าก่อนได้ก่อน คนที่เกินหรือไม่ได้เลือกไปอาชีพที่คนน้อยสุด
+    const cap = Rules.classCap('guard', list.length), count = {}, chosen = {};
+    for (const [pid, p] of [...list].sort((a, b) => (a[1].joinedAt || 0) - (b[1].joinedAt || 0))) if (p.cls && (p.cls !== 'guard' || (count.guard || 0) < cap)) { chosen[pid] = p.cls; count[p.cls] = (count[p.cls] || 0) + 1; }
+    for (const [pid] of list) if (!chosen[pid]) { chosen[pid] = Rules.leastFilled(count, (count.guard || 0) >= cap ? 'guard' : null); count[chosen[pid]] = (count[chosen[pid]] || 0) + 1; }
+    for (const [pid, p] of list) { B[pid] = blank(Object.assign({}, p, { cls: chosen[pid] })); if (p.cls !== chosen[pid]) clsUpd[pid + '/cls'] = chosen[pid]; }
     if (Object.keys(clsUpd).length) await Net.update(R + '/players', clsUpd);
     await Net.remove(R + '/acts'); await Net.remove(R + '/msg'); await Net.remove(R + '/results');
     await Net.set(R + '/board', B);
@@ -245,7 +251,7 @@ const Host = (() => {
         V.d -= amt; V.lost += amt; V.rob++; P.d += amt; P.stl += amt; got += amt; totals.stolen += amt; hit.push(V.n);
         msg(id, { k: 'grabbed', tn: P.n, amt });
       }
-      sub = got ? `ล้วงจาก ${hit.join(', ')} รวม ${got} เม็ด` : 'แต่ผู้นำทุกคนมีโล่คุ้มกันอยู่!';
+      sub = got ? `ล้วงจาก ${hit.join(', ')} รวม ${got} เม็ด` : 'แต่ผู้นำทุกคนกำลังพักหายใจอยู่!';
       msg(pid, { k: 'skill', s: 'pick', amt: got, n: hit.length });
       if (got) flashRows([pid]);
     } else if (P.c === 'crack') {
