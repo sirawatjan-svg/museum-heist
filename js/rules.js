@@ -20,12 +20,13 @@ const Rules = (() => {
     stealFull: 0.25,    // งัดได้ครบ 2/2
     stealPart: 0.12,    // งัดได้ 1/2
     stealMin: 3,        // ขโมยได้อย่างน้อยเท่านี้ (ถ้าเป้าหมายมีพอ)
-    protectMs: 25000,   // คนที่เพิ่งโดนปล้น มีโล่คุ้มกันกี่มิลลิวินาที
+    protectMs: 10000,   // พักหายใจหลังโดนปล้น (ทุกอาชีพ) กี่มิลลิวินาที (20 ธ.ค. ลดจาก 25 วิ)
+    guardShare: 4,      // ผู้พิทักษ์รับได้ไม่เกิน 1 ใน 4 ของห้อง (อาชีพอื่นไม่จำกัด)
     // สกิล
     grabRate: 0.08,     // นักล้วงกระเป๋า: ล้วงจากผู้นำ 3 คน
     ghostRate: 0.35,    // นักเจาะตู้เซฟ: การปล้นรอบถัดไปสำเร็จแน่นอน
     intelCount: 3,      // จอมวางแผน: ตอบถูกกี่ข้อถัดไปได้เพชร 2 เท่า
-    vaultMs: 25000,     // ผู้พิทักษ์: ปล้นไม่ได้กี่มิลลิวินาที (13 ธ.ค. ลดจาก 45 วิ)
+    vaultMs: 15000,     // ผู้พิทักษ์: ปล้นไม่ได้กี่มิลลิวินาที (20 ธ.ค. ลดจาก 25 วิ)
     guardKeep: 0.75,    // ผู้พิทักษ์โดนขโมยเหลือเท่านี้ของปกติ (13 ธ.ค. จากเดิมครึ่งเดียว)
     planFloor: 0.08,    // จอมวางแผน: งัดพลาดหมดก็ยังได้เท่านี้
   };
@@ -43,8 +44,16 @@ const Rules = (() => {
       skill: 'ข้อมูลวงใน', skillEmoji: '📂', skillDesc: 'ตอบถูก 3 ข้อต่อไป ได้เพชร 2 เท่า' },
     { id: 'guard', emoji: '🛡️', name: 'ผู้พิทักษ์',     short: 'ตู้แข็ง', color: '#3ddc97',
       power: 'ถ้าโดนขโมย จะเสียเพชรน้อยกว่าคนอื่น',
-      skill: 'ตู้นิรภัย', skillEmoji: '🏦', skillDesc: 'ล็อกตู้ 25 วินาที ไม่มีใครขโมยได้ ใครมาปล้นกลับมือเปล่า' },
+      skill: 'ตู้นิรภัย', skillEmoji: '🏦', skillDesc: 'ล็อกตู้ 15 วินาที ไม่มีใครขโมยได้ ใครมาปล้นกลับมือเปล่า' },
   ];
+  const classCap = (id, n) => id === 'guard' ? Math.max(1, Math.ceil(n / TUNE.guardShare)) : Infinity;
+  // อาชีพที่คนน้อยที่สุด (เสมอกันก็สุ่ม)
+  function leastFilled(count, skip) {
+    const pool = CLASSES.filter(c => c.id !== skip);
+    const min = Math.min(...pool.map(c => count[c.id] || 0));
+    const free = pool.filter(c => (count[c.id] || 0) === min);
+    return free[Math.floor(Math.random() * free.length)].id;
+  }
   const cls = (id) => CLASSES.find(c => c.id === id) || CLASSES[0];
 
   // เพชรที่ได้จากการตอบถูก 1 ข้อ
@@ -74,5 +83,5 @@ const Rules = (() => {
   function stealAmount(victimD, hits, thiefCls, victimCls, ghost) { return cut(victimD, stealRate(hits, thiefCls, victimCls, ghost)); }
   function zoneFor(c) { return c === 'crack' ? TUNE.zone * 1.9 : TUNE.zone; }
 
-  return { TUNE, CLASSES, cls, earn, stealRate, stealAmount, cut, zoneFor };
+  return { TUNE, CLASSES, classCap, leastFilled, cls, earn, stealRate, stealAmount, cut, zoneFor };
 })();
